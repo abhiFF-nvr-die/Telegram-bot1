@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DARKSIDE CONTROL</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#45246b,transparent 56%),#090611;color:#f8f1ff;font:15px system-ui}
+main{max-width:1000px;margin:auto;padding:25px 15px}h1{margin:0;color:#d9baff;letter-spacing:3px;text-shadow:0 0 20px #a45cff}
+.sub,.muted{color:#b9a9cc;font-size:13px}.panel{background:linear-gradient(145deg,#1b1429,#100b19);border:1px solid #44305d;border-radius:18px;padding:19px;margin-top:18px;box-shadow:0 12px 35px #0007}
+.top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+button,input,select{font:inherit;border-radius:10px;padding:12px;border:1px solid #62458a;background:#100b19;color:white}
+button{background:linear-gradient(135deg,#a66aff,#6837a5);border:0;font-weight:700;cursor:pointer}
+button.alt{background:#281b39;border:1px solid #584072}button.danger{background:#6a2948}
+input{width:100%;margin:8px 0 12px}.hidden{display:none}.status{color:#d2b4ff;white-space:pre-wrap;margin-top:10px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}
+.bot{background:#100b19;border:1px solid #39284e;border-radius:13px;padding:14px}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}td,th{text-align:left;padding:10px;border-bottom:1px solid #39284e;vertical-align:top}th{color:#d4b4ff}
+@media(max-width:600px){main{padding:17px 11px}.panel{padding:14px}table{display:block;overflow-x:auto}}
+</style></head><body><main>
+<div class="top"><div><h1>DARKSIDE CONTROL</h1><div class="sub">RENDER · MULTI-BOT ORDER MANAGEMENT</div></div><span class="muted">SECURE ADMIN PANEL</span></div>
+<section class="panel" id="login"><h2>Admin access</h2><input id="password" type="password" placeholder="Admin password"><button onclick="login()">Unlock dashboard</button><div id="loginMsg" class="status"></div></section>
+<div id="dashboard" class="hidden">
+<section class="panel"><div class="top"><div><h2>Bot management</h2><div class="muted">Connect bots created with Telegram BotFather.</div></div><button onclick="toggleAdd()">＋ Add bot</button></div>
+<div id="addBox" class="hidden"><input id="token" type="password" placeholder="Telegram bot token"><button onclick="addBot()">Connect bot</button><p class="muted">Token is sent to the backend and encrypted before Firebase storage.</p></div>
+<div id="botMsg" class="status"></div><div id="bots" class="cards"></div></section>
+<section class="panel"><div class="top"><div><h2>Orders</h2><div class="muted">Orders are stored persistently in Firebase.</div></div><button class="alt" onclick="loadOrders()">Refresh</button></div>
+<select id="filter" onchange="loadOrders()" style="width:100%;margin-top:10px"><option value="">All bots</option></select><div id="orders" class="muted">No orders loaded.</div></section>
+</div></main><script>
+let adminKey="";
+const headers=()=>({"Content-Type":"application/json","X-Admin-Key":adminKey});
+async function login(){let p=document.getElementById("password").value;let r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:p})});let d=await r.json();if(!r.ok){document.getElementById("loginMsg").textContent=d.error||"Login failed";return}adminKey=p;document.getElementById("password").value="";document.getElementById("login").classList.add("hidden");document.getElementById("dashboard").classList.remove("hidden");loadBots()}
+function toggleAdd(){document.getElementById("addBox").classList.toggle("hidden")}
+async function addBot(){let m=document.getElementById("botMsg");m.textContent="Checking token and registering webhook…";let r=await fetch("/api/bots",{method:"POST",headers:headers(),body:JSON.stringify({token:document.getElementById("token").value.trim()})});let d=await r.json();m.textContent=r.ok?"Connected: @"+d.username:(d.error||"Setup failed");if(r.ok){document.getElementById("token").value="";loadBots()}}
+async function loadBots(){let r=await fetch("/api/bots",{headers:headers()});if(!r.ok)return;let a=await r.json();document.getElementById("bots").innerHTML=a.map(b=>`<div class="bot"><b>${esc(b.name)}</b><div class="muted">@${esc(b.username)} · ${esc(b.id)}</div><button class="danger" style="margin-top:12px" onclick="removeBot('${esc(b.id)}')">Remove bot</button></div>`).join("")||'<p class="muted">No bots connected yet.</p>';let f=document.getElementById("filter"),v=f.value;f.innerHTML='<option value="">All bots</option>'+a.map(b=>`<option value="${esc(b.id)}">${esc(b.name)} (@${esc(b.username)})</option>`).join("");f.value=v;loadOrders()}
+async function removeBot(id){if(!confirm("Disconnect and remove this bot? Existing orders will be kept."))return;let r=await fetch("/api/bots/"+encodeURIComponent(id),{method:"DELETE",headers:headers()});if(r.ok)loadBots()}
+async function loadOrders(){let id=document.getElementById("filter").value;let r=await fetch("/api/orders"+(id?"?bot_id="+encodeURIComponent(id):""),{headers:headers()});let el=document.getElementById("orders");if(!r.ok){el.textContent="Could not load orders. Check Firebase settings and database permissions.";return}let a=await r.json();if(!a.length){el.textContent="No orders yet.";return}el.innerHTML='<table><thead><tr><th>Service</th><th>Customer</th><th>Amount</th><th>Details</th><th>Bot</th></tr></thead><tbody>'+a.map(o=>`<tr><td>${esc(o.order_type)}</td><td>${esc(o.customer_name||"Customer")}<br><span class="muted">Telegram ID: ${esc(o.telegram_user_id)}</span><br>${esc(o.telegram_username?"@"+o.telegram_username:"")}</td><td>₹${Number(o.amount||0)}</td><td>${esc(JSON.stringify(o.details||{}))}</td><td>@${esc(o.bot_username||"")}</td></tr>`).join("")+'</tbody></table>'}
+function esc(x){return String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+</script></body></html>
